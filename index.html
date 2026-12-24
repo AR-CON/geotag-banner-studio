@@ -290,8 +290,10 @@
               <div>
                 <label for="mapStyle" class="block text-xs font-medium text-slate-300 mb-1">Map Thumbnail Style</label>
                 <select id="mapStyle" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400 cursor-pointer">
-                  <option value="street">Street Map</option>
-                  <option value="satellite">Satellite</option>
+                  <option value="voyager">Carto Voyager (Crisp)</option>
+                  <option value="osm">OpenStreetMap</option>
+                  <option value="satellite">Satellite HD</option>
+                  <option value="street">Esri Street</option>
                 </select>
               </div>
               <div>
@@ -310,7 +312,7 @@
           <!-- Search row with clickable suggestions -->
           <div class="relative">
             <div class="flex gap-1.5">
-              <input id="searchInput" type="text" autocomplete="off" placeholder="Search landmark, street, college, or city..." class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+              <input id="searchInput" type="text" autocomplete="off" placeholder="Search place, paste Google Maps URL, or lat, lng..." class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
               <button id="searchBtn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shrink-0 cursor-pointer">Search</button>
               <button id="gpsBtn" type="button" title="Use my current location" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-400 shrink-0 cursor-pointer">
                 <i data-lucide="locate-fixed" class="w-4 h-4"></i>
@@ -473,7 +475,7 @@
         bannerOpacity: 76,
         showBadge: true,
         badgeText: 'GPS Map Camera',
-        mapStyle: 'street',
+        mapStyle: 'voyager',
         mapZoom: 15,
         shortAddress: 'Chhatrapati Sambhajinagar, Maharashtra, India',
         fullAddress: 'Town Hall, Chhatrapati Sambhajinagar, Maharashtra 431001, India',
@@ -686,8 +688,16 @@
       }
 
       function getTileUrl(style, z, x, y) {
-        const service = style === 'satellite' ? 'World_Imagery' : 'World_Street_Map';
-        return `https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/${z}/${y}/${x}`;
+        if (style === 'voyager') {
+          return `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+        }
+        if (style === 'osm') {
+          return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+        }
+        if (style === 'satellite') {
+          return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+        }
+        return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
       }
 
       function refreshMapSnapshot() {
@@ -1068,12 +1078,32 @@
       function updateLeafletLayer() {
         if (!leafletMap || typeof L === 'undefined') return;
         if (leafletTileLayer) leafletMap.removeLayer(leafletTileLayer);
-        const url = state.mapStyle === 'satellite'
-          ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-          : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-        leafletTileLayer = L.tileLayer(url, {
-          attribution: 'Tiles &copy; Esri',
-          maxZoom: 18
+        const configs = {
+          voyager: {
+            url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+            attribution: '&copy; OpenStreetMap &copy; CARTO',
+            maxZoom: 19
+          },
+          osm: {
+            url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+          },
+          satellite: {
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 18
+          },
+          street: {
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 18
+          }
+        };
+        const cfg = configs[state.mapStyle] || configs.voyager;
+        leafletTileLayer = L.tileLayer(cfg.url, {
+          attribution: cfg.attribution,
+          maxZoom: cfg.maxZoom
         }).addTo(leafletMap);
       }
 
@@ -1166,6 +1196,74 @@
         box.classList.remove('hidden');
       }
 
+      function parseCoordsOrMapsUrl(input) {
+        const txt = (input || '').trim();
+        if (!txt) return null;
+
+        // Detect shortened Google Maps link (cannot be expanded client-side due to CORS)
+        if (/^https?:\/\/maps\.app\.goo\.gl\//i.test(txt) || /^https?:\/\/goo\.gl\/maps\//i.test(txt)) {
+          return { shortLink: true };
+        }
+
+        let lat = null;
+        let lng = null;
+        let zoom = 17;
+        let placeName = '';
+
+        // Extract place name from /place/<NAME>/ in full Google Maps URL
+        const placeMatch = /\/place\/([^/@?]+)/i.exec(txt);
+        if (placeMatch) {
+          try {
+            placeName = decodeURIComponent(placeMatch[1].replace(/\+/g, ' ')).trim();
+          } catch (e) {
+            placeName = placeMatch[1].replace(/\+/g, ' ').trim();
+          }
+        }
+
+        // Priority 1: !3dLAT!4dLNG (exact pinned location in Google Maps URLs)
+        const pinMatch = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/i.exec(txt);
+        if (pinMatch) {
+          lat = parseFloat(pinMatch[1]);
+          lng = parseFloat(pinMatch[2]);
+        }
+
+        // Priority 2: @LAT,LNG(,ZOOMz)
+        if (lat === null) {
+          const atMatch = /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?)z)?/i.exec(txt);
+          if (atMatch) {
+            lat = parseFloat(atMatch[1]);
+            lng = parseFloat(atMatch[2]);
+            if (atMatch[3]) zoom = Math.max(11, Math.min(18, Math.round(parseFloat(atMatch[3]))));
+          }
+        }
+
+        // Priority 3: ?q=LAT,LNG or query=LAT,LNG or ll=LAT,LNG
+        if (lat === null) {
+          const qMatch = /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)[,%20\s]+(-?\d+(?:\.\d+)?)/i.exec(txt);
+          if (qMatch) {
+            lat = parseFloat(qMatch[1]);
+            lng = parseFloat(qMatch[2]);
+          }
+        }
+
+        // Priority 4: Raw decimal coordinates (e.g. "19.891217, 75.324091" or "19.8912 75.3241")
+        if (lat === null) {
+          const rawMatch = /^(-?\d{1,2}\.\d+)\s*°?\s*([NS])?\s*[,\s]+\s*(-?\d{1,3}\.\d+)\s*°?\s*([EW])?$/i.exec(txt);
+          if (rawMatch) {
+            lat = parseFloat(rawMatch[1]);
+            lng = parseFloat(rawMatch[3]);
+            if (rawMatch[2] && rawMatch[2].toUpperCase() === 'S') lat = -Math.abs(lat);
+            if (rawMatch[4] && rawMatch[4].toUpperCase() === 'W') lng = -Math.abs(lng);
+          }
+        }
+
+        if (lat !== null && lng !== null && Number.isFinite(lat) && Number.isFinite(lng) &&
+            lat >= -85 && lat <= 85 && lng >= -180 && lng <= 180) {
+          return { lat, lng, zoom, placeName };
+        }
+        return null;
+      }
+
       async function searchPlace(autoTrigger) {
         const query = el('searchInput').value.trim();
         const fb = el('searchFeedback');
@@ -1173,6 +1271,38 @@
           hideSearchResults();
           return;
         }
+
+        // Check if user pasted a Google Maps link or raw coordinates
+        const parsed = parseCoordsOrMapsUrl(query);
+        if (parsed) {
+          hideSearchResults();
+          fb.classList.remove('hidden');
+          if (parsed.shortLink) {
+            fb.textContent = 'Short maps.app.goo.gl links cannot be read directly—open it once in your browser and paste the full URL from the address bar, or copy the lat, lng coordinates.';
+            return;
+          }
+          state.mapZoom = parsed.zoom || 17;
+          el('mapZoom').value = state.mapZoom;
+          el('mapZoomVal').textContent = String(state.mapZoom);
+          setCoords(parsed.lat, parsed.lng, true);
+          if (parsed.placeName) {
+            state.shortAddress = parsed.placeName;
+            el('shortAddress').value = parsed.placeName;
+            fb.textContent = `Pinned from Google Maps: ${parsed.placeName} (${parsed.lat.toFixed(6)}, ${parsed.lng.toFixed(6)})`;
+            // Fetch surrounding street/city for Full Address while preserving exact Google Maps place name
+            reverseGeocode(parsed.lat, parsed.lng).then(() => {
+              state.shortAddress = parsed.placeName;
+              el('shortAddress').value = parsed.placeName;
+              scheduleDraw();
+            });
+          } else {
+            fb.textContent = `Pinned coordinates: ${parsed.lat.toFixed(6)}, ${parsed.lng.toFixed(6)}`;
+            reverseGeocode(parsed.lat, parsed.lng);
+          }
+          showToast('Pinned exact location!');
+          return;
+        }
+
         if (autoTrigger && query.length < 3) {
           hideSearchResults();
           return;
@@ -1261,7 +1391,7 @@
           fb.textContent = `Tap an address below (${suggestions.slice(0, 6).length} matches) to fill all details.`;
         } else {
           hideSearchResults();
-          fb.textContent = 'No matching places found. Try adding the city or clicking directly on the map.';
+          fb.textContent = 'No matches found. Tip: Paste a full Google Maps link or lat, lng coordinates (e.g. 19.8912, 75.3241) directly above.';
         }
       }
 
