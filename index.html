@@ -350,6 +350,14 @@
               <textarea id="fullAddress" rows="2" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400 resize-none">Central Park, Manhattan, New York, NY 10024, United States</textarea>
             </div>
 
+            <div>
+              <label for="latLngPasteInput" class="block text-xs font-medium text-sky-300 mb-1">Coordinates (paste one line from Google Maps)</label>
+              <div class="flex gap-1.5">
+                <input id="latLngPasteInput" type="text" autocomplete="off" value="40.782555, -73.965583" placeholder="40.782555, -73.965583" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+                <button id="goCoordsBtn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shrink-0 cursor-pointer">Go</button>
+              </div>
+            </div>
+
             <div class="grid grid-cols-2 gap-2.5">
               <div>
                 <label for="latInput" class="block text-xs font-medium text-slate-300 mb-1">Latitude</label>
@@ -1173,10 +1181,47 @@
         state.lng = Number(lng);
         el('latInput').value = state.lat.toFixed(6);
         el('lngInput').value = state.lng.toFixed(6);
+        const pasteEl = el('latLngPasteInput');
+        if (pasteEl && document.activeElement !== pasteEl) {
+          pasteEl.value = `${state.lat.toFixed(6)}, ${state.lng.toFixed(6)}`;
+        }
         if (leafletMarker) leafletMarker.setLatLng([state.lat, state.lng]);
-        if (leafletMap && panMap) leafletMap.setView([state.lat, state.lng], state.mapZoom);
+        if (leafletMap && panMap) {
+          leafletMap.invalidateSize();
+          leafletMap.setView([state.lat, state.lng], state.mapZoom, { animate: false });
+        }
         updateTimezoneForCoords(state.lat, state.lng);
         refreshMapSnapshot();
+        scheduleDraw();
+      }
+
+      function applyLatLngLine(rawText, triggerGeocode) {
+        const parsed = parseCoordsOrMapsUrl(rawText);
+        if (!parsed || parsed.shortLink) return false;
+        const targetZoom = Math.max(state.mapZoom, 16);
+        state.mapZoom = parsed.zoom ? Math.max(targetZoom, parsed.zoom) : targetZoom;
+        el('mapZoom').value = state.mapZoom;
+        el('mapZoomVal').textContent = String(state.mapZoom);
+        initLeaflet();
+        setCoords(parsed.lat, parsed.lng, true);
+        if (el('latLngPasteInput')) {
+          el('latLngPasteInput').value = `${parsed.lat.toFixed(6)}, ${parsed.lng.toFixed(6)}`;
+        }
+        if (triggerGeocode) {
+          if (parsed.placeName) {
+            state.shortAddress = parsed.placeName;
+            el('shortAddress').value = parsed.placeName;
+            reverseGeocode(parsed.lat, parsed.lng).then(() => {
+              state.shortAddress = parsed.placeName;
+              el('shortAddress').value = parsed.placeName;
+              scheduleDraw();
+            });
+          } else {
+            reverseGeocode(parsed.lat, parsed.lng);
+          }
+          showToast(`Pin moved to ${parsed.lat.toFixed(6)}, ${parsed.lng.toFixed(6)}`);
+        }
+        return true;
       }
 
       async function reverseGeocode(lat, lng) {
@@ -1680,13 +1725,50 @@
       el('coordFormat').addEventListener('change', (e) => { state.coordFormat = e.target.value; scheduleDraw(); });
       el('setNowBtn').addEventListener('click', () => { setDefaultDateTime(); scheduleDraw(); showToast('Timestamp set to now'); });
 
+      // Single-line Google Maps coordinates paste / entry
+      const pasteInput = el('latLngPasteInput');
+      el('goCoordsBtn').addEventListener('click', () => {
+        if (!applyLatLngLine(pasteInput.value, true)) {
+          showToast('Enter valid coordinates like 40.782555, -73.965583', true);
+        }
+      });
+      pasteInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          if (!applyLatLngLine(pasteInput.value, true)) {
+            showToast('Enter valid coordinates like 40.782555, -73.965583', true);
+          }
+        }
+      });
+      pasteInput.addEventListener('paste', (e) => {
+        const txt = (e.clipboardData || window.clipboardData).getData('text');
+        if (txt && applyLatLngLine(txt, true)) {
+          e.preventDefault();
+        }
+      });
+
+      // Individual Lat / Lng inputs (also handle pasting a full "lat, lng" pair)
+      ['latInput', 'lngInput'].forEach((id) => {
+        el(id).addEventListener('paste', (e) => {
+          const txt = (e.clipboardData || window.clipboardData).getData('text');
+          if (txt && applyLatLngLine(txt, true)) {
+            e.preventDefault();
+          }
+        });
+      });
       el('latInput').addEventListener('change', () => {
         const v = parseFloat(el('latInput').value);
-        if (Number.isFinite(v) && v >= -85 && v <= 85) setCoords(v, state.lng, true);
+        if (Number.isFinite(v) && v >= -85 && v <= 85) {
+          initLeaflet();
+          setCoords(v, state.lng, true);
+        }
       });
       el('lngInput').addEventListener('change', () => {
         const v = parseFloat(el('lngInput').value);
-        if (Number.isFinite(v) && v >= -180 && v <= 180) setCoords(state.lat, v, true);
+        if (Number.isFinite(v) && v >= -180 && v <= 180) {
+          initLeaflet();
+          setCoords(state.lat, v, true);
+        }
       });
 
       // Position & Theme buttons
