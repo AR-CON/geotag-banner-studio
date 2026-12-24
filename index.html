@@ -307,13 +307,16 @@
 
         <!-- TAB 2: LOCATION & MAP -->
         <div id="tab-location" class="tab-panel hidden space-y-3.5">
-          <!-- Search row -->
-          <div class="flex gap-1.5">
-            <input id="searchInput" type="text" placeholder="Search city, landmark, or address..." class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
-            <button id="searchBtn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shrink-0 cursor-pointer">Search</button>
-            <button id="gpsBtn" type="button" title="Use my current location" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-400 shrink-0 cursor-pointer">
-              <i data-lucide="locate-fixed" class="w-4 h-4"></i>
-            </button>
+          <!-- Search row with clickable suggestions -->
+          <div class="relative">
+            <div class="flex gap-1.5">
+              <input id="searchInput" type="text" autocomplete="off" placeholder="Search landmark, street, college, or city..." class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+              <button id="searchBtn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shrink-0 cursor-pointer">Search</button>
+              <button id="gpsBtn" type="button" title="Use my current location" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-400 shrink-0 cursor-pointer">
+                <i data-lucide="locate-fixed" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div id="searchResults" class="hidden absolute left-0 right-0 top-full mt-1.5 z-[1000] max-h-60 overflow-y-auto bg-slate-900 border border-slate-700 rounded-xl shadow-2xl divide-y divide-slate-800"></div>
           </div>
           <p id="searchFeedback" class="text-[11px] text-slate-400 hidden"></p>
 
@@ -370,7 +373,21 @@
               <label for="dateTimeInput" class="text-xs font-medium text-slate-200">Date & Time</label>
               <button id="setNowBtn" type="button" class="text-[11px] text-sky-400 hover:text-sky-300 font-medium cursor-pointer">Use Current Time</button>
             </div>
-            <input id="dateTimeInput" type="datetime-local" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400" />
+            <div class="space-y-2">
+              <input id="dateInput" type="date" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400" />
+              <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1 flex-1 min-w-0">
+                  <input id="hourInput" type="number" min="0" max="23" placeholder="HH" aria-label="Hour" class="w-16 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-center text-slate-100 focus:outline-none focus:border-sky-400" />
+                  <span class="text-slate-400 font-bold">:</span>
+                  <input id="minuteInput" type="number" min="0" max="59" placeholder="MM" aria-label="Minute" class="w-16 px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-center text-slate-100 focus:outline-none focus:border-sky-400" />
+                </div>
+                <div class="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-lg border border-slate-700 shrink-0" role="group" aria-label="AM or PM">
+                  <button id="ampmAm" type="button" class="px-3 py-1 text-xs font-semibold rounded-md text-slate-400 hover:text-slate-200 cursor-pointer">AM</button>
+                  <button id="ampmPm" type="button" class="px-3 py-1 text-xs font-semibold rounded-md bg-sky-500/25 text-sky-300 cursor-pointer">PM</button>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-400">Tip: Enter 1–12 and tap <strong class="text-slate-300">AM</strong> or <strong class="text-slate-300">PM</strong> (or enter 24h like 17:19).</p>
+            </div>
 
             <div class="grid grid-cols-2 gap-2.5">
               <div>
@@ -523,28 +540,61 @@
 
       function pad2(n) { return String(n).padStart(2, '0'); }
 
+      let currentAmPm = 'PM';
+
+      function syncAmPmButtons() {
+        const isAm = currentAmPm === 'AM';
+        el('ampmAm').className = 'px-3 py-1 text-xs font-semibold rounded-md transition cursor-pointer ' +
+          (isAm ? 'bg-sky-500/25 text-sky-300 border border-sky-400/50' : 'text-slate-400 hover:text-slate-200 border border-transparent');
+        el('ampmPm').className = 'px-3 py-1 text-xs font-semibold rounded-md transition cursor-pointer ' +
+          (!isAm ? 'bg-sky-500/25 text-sky-300 border border-sky-400/50' : 'text-slate-400 hover:text-slate-200 border border-transparent');
+      }
+
       function setDefaultDateTime() {
         const now = new Date();
-        const localStr = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) +
-          'T' + pad2(now.getHours()) + ':' + pad2(now.getMinutes());
-        el('dateTimeInput').value = localStr;
+        el('dateInput').value = now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+        const h24 = now.getHours();
+        currentAmPm = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+        el('hourInput').value = String(h12);
+        el('minuteInput').value = pad2(now.getMinutes());
+        syncAmPmButtons();
       }
 
       function formatTimestamp() {
-        const raw = el('dateTimeInput').value;
-        let d = raw ? new Date(raw) : new Date();
-        if (isNaN(d.getTime())) d = new Date();
-        const dd = pad2(d.getDate());
-        const mm = pad2(d.getMonth() + 1);
-        const yyyy = d.getFullYear();
-        let hh = d.getHours();
-        const min = pad2(d.getMinutes());
-        const ampm = hh >= 12 ? 'PM' : 'AM';
-        const hh12 = pad2(hh % 12 === 0 ? 12 : hh % 12);
+        const now = new Date();
+        const dateVal = el('dateInput').value || (now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()));
+        const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateVal);
+        const yyyy = dateMatch ? dateMatch[1] : String(now.getFullYear());
+        const mm = dateMatch ? dateMatch[2] : pad2(now.getMonth() + 1);
+        const dd = dateMatch ? dateMatch[3] : pad2(now.getDate());
+
+        let hRaw = parseInt(el('hourInput').value, 10);
+        if (!Number.isFinite(hRaw)) hRaw = 12;
+        let mRaw = parseInt(el('minuteInput').value, 10);
+        if (!Number.isFinite(mRaw)) mRaw = 0;
+        mRaw = Math.max(0, Math.min(59, mRaw));
+
+        let hh24 = 0;
+        let ampm = currentAmPm;
+        if (hRaw >= 13 && hRaw <= 23) {
+          hh24 = hRaw;
+          ampm = 'PM';
+        } else if (hRaw === 0) {
+          hh24 = 0;
+          ampm = 'AM';
+        } else {
+          const h12Clamped = Math.max(1, Math.min(12, hRaw));
+          if (ampm === 'PM') hh24 = h12Clamped === 12 ? 12 : h12Clamped + 12;
+          else hh24 = h12Clamped === 12 ? 0 : h12Clamped;
+        }
+
+        const hh12 = pad2(hh24 % 12 === 0 ? 12 : hh24 % 12);
+        const min = pad2(mRaw);
         const tz = (state.tz || '').trim();
         let out = '';
         if (state.dateFormat === 'mdy12') out = `${mm}/${dd}/${yyyy} ${hh12}:${min} ${ampm}`;
-        else if (state.dateFormat === 'iso24') out = `${yyyy}-${mm}-${dd} ${pad2(hh)}:${min}`;
+        else if (state.dateFormat === 'iso24') out = `${yyyy}-${mm}-${dd} ${pad2(hh24)}:${min}`;
         else out = `${dd}/${mm}/${yyyy} ${hh12}:${min} ${ampm}`;
         return tz ? `${out} ${tz}` : out;
       }
@@ -1060,31 +1110,158 @@
         }
       }
 
-      async function searchPlace() {
+      let searchDebounceTimer = null;
+      let searchSeq = 0;
+
+      function hideSearchResults() {
+        el('searchResults').classList.add('hidden');
+      }
+
+      function applySearchSelection(item) {
+        state.shortAddress = item.shortTitle || item.title;
+        state.fullAddress = item.fullAddress || item.title;
+        el('shortAddress').value = state.shortAddress;
+        el('fullAddress').value = state.fullAddress;
+        el('searchInput').value = item.title;
+        state.mapZoom = item.zoom || 16;
+        el('mapZoom').value = state.mapZoom;
+        el('mapZoomVal').textContent = String(state.mapZoom);
+        setCoords(item.lat, item.lng, true);
+        hideSearchResults();
+        const fb = el('searchFeedback');
+        fb.classList.remove('hidden');
+        fb.textContent = `Selected: ${item.title}`;
+        showToast('Location details updated!');
+      }
+
+      function renderSearchSuggestions(items) {
+        const box = el('searchResults');
+        box.innerHTML = '';
+        if (!items.length) {
+          hideSearchResults();
+          return;
+        }
+        items.forEach((item) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-3 py-2.5 hover:bg-slate-800 transition cursor-pointer flex items-start gap-2';
+          const iconWrap = document.createElement('span');
+          iconWrap.className = 'text-sky-400 mt-0.5 shrink-0 text-xs';
+          iconWrap.textContent = '📍';
+          const textWrap = document.createElement('div');
+          textWrap.className = 'min-w-0 flex-1';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'text-xs font-semibold text-white truncate';
+          titleEl.textContent = item.title;
+          const subEl = document.createElement('div');
+          subEl.className = 'text-[11px] text-slate-400 leading-snug line-clamp-2';
+          subEl.textContent = item.fullAddress;
+          textWrap.appendChild(titleEl);
+          textWrap.appendChild(subEl);
+          btn.appendChild(iconWrap);
+          btn.appendChild(textWrap);
+          btn.addEventListener('click', () => applySearchSelection(item));
+          box.appendChild(btn);
+        });
+        box.classList.remove('hidden');
+      }
+
+      async function searchPlace(autoTrigger) {
         const query = el('searchInput').value.trim();
         const fb = el('searchFeedback');
-        if (!query) return;
+        if (!query) {
+          hideSearchResults();
+          return;
+        }
+        if (autoTrigger && query.length < 3) {
+          hideSearchResults();
+          return;
+        }
+        const seq = ++searchSeq;
         fb.classList.remove('hidden');
-        fb.textContent = 'Searching location…';
+        fb.textContent = 'Searching matching places…';
+
+        const suggestions = [];
+        const seen = new Set();
+
+        function pushUnique(item) {
+          const key = `${item.title.toLowerCase()}|${item.lat.toFixed(3)}|${item.lng.toFixed(3)}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          suggestions.push(item);
+        }
+
+        // 1. Primary: OpenStreetMap Nominatim (great exact landmark, college, street & Indian address matches)
         try {
-          const resp = await fetch(`https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&outFields=LongLabel,City,Region,Country&SingleLine=${encodeURIComponent(query)}`);
-          if (!resp.ok) throw new Error('Search failed');
-          const data = await resp.json();
-          if (data && data.candidates && data.candidates.length > 0) {
-            const c = data.candidates[0];
-            const attr = c.attributes || {};
-            const shortParts = [attr.City, attr.Region, attr.Country].filter(Boolean);
-            state.shortAddress = shortParts.length ? shortParts.join(', ') : c.address;
-            state.fullAddress = attr.LongLabel || c.address;
-            el('shortAddress').value = state.shortAddress;
-            el('fullAddress').value = state.fullAddress;
-            setCoords(c.location.y, c.location.x, true);
-            fb.textContent = `Found: ${c.address}`;
-          } else {
-            fb.textContent = 'No matching place found. Try a broader city or landmark name.';
+          const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(query)}`;
+          const r1 = await fetch(nomUrl, { headers: { 'Accept-Language': 'en' } });
+          if (r1.ok) {
+            const list = await r1.json();
+            if (Array.isArray(list)) {
+              list.forEach((p) => {
+                const a = p.address || {};
+                const primary = p.name || a.amenity || a.building || a.road || a.suburb || (p.display_name || '').split(',')[0] || query;
+                const cityPart = a.city || a.town || a.village || a.county || a.state_district || '';
+                const statePart = a.state || '';
+                const countryPart = a.country || '';
+                const shortParts = [primary];
+                if (cityPart && cityPart.toLowerCase() !== primary.toLowerCase()) shortParts.push(cityPart);
+                if (statePart && statePart.toLowerCase() !== primary.toLowerCase() && statePart !== cityPart) shortParts.push(statePart);
+                const isCityType = ['city', 'town', 'state', 'country', 'administrative'].includes(p.addresstype);
+                pushUnique({
+                  title: primary,
+                  shortTitle: shortParts.join(', '),
+                  fullAddress: p.display_name || [primary, cityPart, statePart, countryPart].filter(Boolean).join(', '),
+                  lat: parseFloat(p.lat),
+                  lng: parseFloat(p.lon),
+                  zoom: isCityType ? 13 : 16
+                });
+              });
+            }
           }
         } catch (err) {
-          fb.textContent = 'Location search unavailable right now. You can click the map or type coordinates manually.';
+          // Continue to ArcGIS fallback
+        }
+
+        // 2. Secondary / Supplement: ArcGIS World Geocoder biased near current map pin
+        if (suggestions.length < 4) {
+          try {
+            const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=6&location=${encodeURIComponent(state.lng)},${encodeURIComponent(state.lat)}&outFields=LongLabel,PlaceName,StAddr,City,Subregion,Region,Postal,Country,Addr_type&SingleLine=${encodeURIComponent(query)}`;
+            const r2 = await fetch(arcUrl);
+            if (r2.ok) {
+              const data = await r2.json();
+              if (data && Array.isArray(data.candidates)) {
+                data.candidates.forEach((c) => {
+                  const attr = c.attributes || {};
+                  const primary = attr.PlaceName || attr.StAddr || (c.address || '').split(',')[0] || query;
+                  const shortParts = [primary];
+                  if (attr.City && attr.City.toLowerCase() !== primary.toLowerCase()) shortParts.push(attr.City);
+                  if (attr.Region && attr.Region.toLowerCase() !== primary.toLowerCase() && attr.Region !== attr.City) shortParts.push(attr.Region);
+                  const isCityType = ['Locality', 'Postal', 'Country'].includes(attr.Addr_type);
+                  pushUnique({
+                    title: primary,
+                    shortTitle: shortParts.join(', '),
+                    fullAddress: attr.LongLabel || c.address,
+                    lat: c.location.y,
+                    lng: c.location.x,
+                    zoom: isCityType ? 13 : 16
+                  });
+                });
+              }
+            }
+          } catch (err) {
+            // Ignore
+          }
+        }
+
+        if (seq !== searchSeq) return;
+
+        if (suggestions.length > 0) {
+          renderSearchSuggestions(suggestions.slice(0, 6));
+          fb.textContent = `Tap an address below (${suggestions.slice(0, 6).length} matches) to fill all details.`;
+        } else {
+          hideSearchResults();
+          fb.textContent = 'No matching places found. Try adding the city or clicking directly on the map.';
         }
       }
 
@@ -1279,7 +1456,33 @@
       el('showFullAddr').addEventListener('change', (e) => { state.showFullAddr = e.target.checked; scheduleDraw(); });
       el('showCoords').addEventListener('change', (e) => { state.showCoords = e.target.checked; scheduleDraw(); });
       el('showTimestamp').addEventListener('change', (e) => { state.showTimestamp = e.target.checked; scheduleDraw(); });
-      el('dateTimeInput').addEventListener('input', scheduleDraw);
+      el('dateInput').addEventListener('input', scheduleDraw);
+      el('hourInput').addEventListener('input', () => {
+        const v = parseInt(el('hourInput').value, 10);
+        if (Number.isFinite(v) && v >= 13 && v <= 23) {
+          currentAmPm = 'PM';
+          syncAmPmButtons();
+        } else if (v === 0) {
+          currentAmPm = 'AM';
+          syncAmPmButtons();
+        }
+        scheduleDraw();
+      });
+      el('minuteInput').addEventListener('input', scheduleDraw);
+      el('ampmAm').addEventListener('click', () => {
+        currentAmPm = 'AM';
+        const v = parseInt(el('hourInput').value, 10);
+        if (Number.isFinite(v) && v >= 13 && v <= 23) el('hourInput').value = String(v - 12);
+        syncAmPmButtons();
+        scheduleDraw();
+      });
+      el('ampmPm').addEventListener('click', () => {
+        currentAmPm = 'PM';
+        const v = parseInt(el('hourInput').value, 10);
+        if (Number.isFinite(v) && v === 0) el('hourInput').value = '12';
+        syncAmPmButtons();
+        scheduleDraw();
+      });
       el('tzInput').addEventListener('input', (e) => { state.tz = e.target.value; scheduleDraw(); });
       el('dateFormat').addEventListener('change', (e) => { state.dateFormat = e.target.value; scheduleDraw(); });
       el('coordFormat').addEventListener('change', (e) => { state.coordFormat = e.target.value; scheduleDraw(); });
@@ -1349,9 +1552,27 @@
         showToast('Banner reset to standard size');
       });
 
-      // Search & GPS
-      el('searchBtn').addEventListener('click', searchPlace);
-      el('searchInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchPlace(); });
+      // Search & GPS with live debounced suggestions
+      el('searchBtn').addEventListener('click', () => searchPlace(false));
+      el('searchInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchPlace(false);
+        } else if (e.key === 'Escape') {
+          hideSearchResults();
+        }
+      });
+      el('searchInput').addEventListener('input', () => {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = setTimeout(() => searchPlace(true), 320);
+      });
+      document.addEventListener('click', (e) => {
+        const res = el('searchResults');
+        const inp = el('searchInput');
+        if (res && inp && !res.contains(e.target) && e.target !== inp && e.target !== el('searchBtn')) {
+          hideSearchResults();
+        }
+      });
       el('gpsBtn').addEventListener('click', useGPS);
 
       // Upload & Drag/Drop
