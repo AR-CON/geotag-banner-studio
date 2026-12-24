@@ -337,7 +337,7 @@
                   <input id="showShortAddr" type="checkbox" checked class="accent-sky-400" /> Show
                 </label>
               </div>
-              <input id="shortAddress" type="text" value="Chhatrapati Sambhajinagar, Maharashtra, India" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400" />
+              <input id="shortAddress" type="text" value="Central Park, New York, NY, USA" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400" />
             </div>
 
             <div>
@@ -347,17 +347,17 @@
                   <input id="showFullAddr" type="checkbox" checked class="accent-sky-400" /> Show
                 </label>
               </div>
-              <textarea id="fullAddress" rows="2" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400 resize-none">Town Hall, Chhatrapati Sambhajinagar, Maharashtra 431001, India</textarea>
+              <textarea id="fullAddress" rows="2" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400 resize-none">Central Park, Manhattan, New York, NY 10024, United States</textarea>
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
               <div>
                 <label for="latInput" class="block text-xs font-medium text-slate-300 mb-1">Latitude</label>
-                <input id="latInput" type="number" step="0.000001" value="19.891217" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400" />
+                <input id="latInput" type="number" step="0.000001" value="40.782555" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400" />
               </div>
               <div>
                 <label for="lngInput" class="block text-xs font-medium text-slate-300 mb-1">Longitude</label>
-                <input id="lngInput" type="number" step="0.000001" value="75.324091" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400" />
+                <input id="lngInput" type="number" step="0.000001" value="-73.965583" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400" />
               </div>
             </div>
 
@@ -394,7 +394,7 @@
             <div class="grid grid-cols-2 gap-2.5">
               <div>
                 <label for="tzInput" class="block text-xs font-medium text-slate-300 mb-1">Timezone Label</label>
-                <input id="tzInput" type="text" value="GMT +05:30" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400" />
+                <input id="tzInput" type="text" value="GMT -05:00" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400" />
               </div>
               <div>
                 <label for="dateFormat" class="block text-xs font-medium text-slate-300 mb-1">Date Format</label>
@@ -438,8 +438,8 @@
             <div>
               <label for="coordFormat" class="block text-xs font-medium text-slate-300 mb-1">Coordinate Format</label>
               <select id="coordFormat" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400 cursor-pointer">
-                <option value="decimal">Decimal (Lat 19.891217° Long 75.324091°)</option>
-                <option value="dms">DMS (19°53'28"N 75°19'27"E)</option>
+                <option value="decimal">Decimal (Lat 40.782555° Long -73.965583°)</option>
+                <option value="dms">DMS (40°46'57"N 73°57'56"W)</option>
               </select>
             </div>
 
@@ -477,15 +477,15 @@
         badgeText: 'GPS Map Camera',
         mapStyle: 'voyager',
         mapZoom: 15,
-        shortAddress: 'Chhatrapati Sambhajinagar, Maharashtra, India',
-        fullAddress: 'Town Hall, Chhatrapati Sambhajinagar, Maharashtra 431001, India',
-        lat: 19.891217,
-        lng: 75.324091,
+        shortAddress: 'Central Park, New York, NY, USA',
+        fullAddress: 'Central Park, Manhattan, New York, NY 10024, United States',
+        lat: 40.782555,
+        lng: -73.965583,
         showShortAddr: true,
         showFullAddr: true,
         showCoords: true,
         showTimestamp: true,
-        tz: 'GMT +05:30',
+        tz: 'GMT -05:00',
         dateFormat: 'dmy12',
         coordFormat: 'decimal',
         theme: 'dark',
@@ -1107,6 +1107,67 @@
         }).addTo(leafletMap);
       }
 
+      let tzFetchSeq = 0;
+
+      function formatGmtOffsetSeconds(totalSec) {
+        const sign = totalSec >= 0 ? '+' : '-';
+        const abs = Math.abs(Math.round(totalSec));
+        const hh = pad2(Math.floor(abs / 3600));
+        const mm = pad2(Math.floor((abs % 3600) / 60));
+        return `GMT ${sign}${hh}:${mm}`;
+      }
+
+      function estimateTimezoneFromCoords(lat, lng) {
+        // High-accuracy bounding boxes for common half-hour & key global zones (offline fallback)
+        if (lat >= 6 && lat <= 37 && lng >= 68 && lng <= 97.5) return 'GMT +05:30';     // India
+        if (lat >= 5.8 && lat <= 10 && lng >= 79.5 && lng <= 82) return 'GMT +05:30';   // Sri Lanka
+        if (lat >= 26.3 && lat <= 30.5 && lng >= 80 && lng <= 88.3) return 'GMT +05:45';// Nepal
+        if (lat >= 23.5 && lat <= 37.2 && lng >= 60.8 && lng <= 75.5) return 'GMT +05:00'; // Pakistan
+        if (lat >= 20.5 && lat <= 26.7 && lng >= 88 && lng <= 92.7) return 'GMT +06:00'; // Bangladesh
+        if (lat >= 22.4 && lat <= 26.3 && lng >= 51.4 && lng <= 56.5) return 'GMT +04:00'; // UAE / Dubai
+        if (lat >= 16 && lat <= 32.5 && lng >= 34.5 && lng <= 55.5) return 'GMT +03:00'; // Saudi / Gulf
+        if (lat >= 49.5 && lat <= 61 && lng >= -8.5 && lng <= 2) return 'GMT +00:00';   // UK / Ireland
+        if (lat >= 35.5 && lat <= 71 && lng >= -10 && lng <= 25) return 'GMT +01:00';   // Western/Central Europe
+        if (lat >= 24 && lat <= 49.5 && lng >= -85 && lng <= -66.8) return 'GMT -05:00';// US/CA Eastern
+        if (lat >= 24 && lat <= 49.5 && lng >= -105 && lng < -85) return 'GMT -06:00';  // US/CA Central
+        if (lat >= 24 && lat <= 49.5 && lng >= -115 && lng < -105) return 'GMT -07:00'; // US/CA Mountain
+        if (lat >= 32 && lat <= 49.5 && lng >= -125 && lng < -115) return 'GMT -08:00'; // US/CA Pacific
+        if (lat >= 18 && lat <= 54 && lng >= 73 && lng <= 135) return 'GMT +08:00';     // China
+        if (lat >= 1.1 && lat <= 6.8 && lng >= 99.5 && lng <= 105) return 'GMT +08:00'; // Singapore / Malaysia
+        if (lat >= 30 && lat <= 46 && lng >= 129 && lng <= 146) return 'GMT +09:00';    // Japan
+        if (lat >= 33 && lat <= 39 && lng >= 124 && lng <= 131) return 'GMT +09:00';    // South Korea
+        if (lat >= -39 && lat <= -10 && lng >= 141 && lng <= 154) return 'GMT +10:00';  // Eastern Australia
+        // General longitude-based fallback rounded to nearest hour
+        const hours = Math.max(-12, Math.min(14, Math.round(lng / 15)));
+        return formatGmtOffsetSeconds(hours * 3600);
+      }
+
+      function applyTimezoneLabel(label) {
+        if (!label) return;
+        state.tz = label;
+        const tzEl = el('tzInput');
+        if (tzEl) tzEl.value = label;
+        scheduleDraw();
+      }
+
+      async function updateTimezoneForCoords(lat, lng) {
+        const seq = ++tzFetchSeq;
+        // Instant offline estimate first so banner updates immediately
+        applyTimezoneLabel(estimateTimezoneFromCoords(lat, lng));
+        // Refine with live DST-aware offset from timeapi.io if reachable
+        try {
+          const resp = await fetch(`https://timeapi.io/api/timezone/coordinate?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}`);
+          if (!resp.ok) return;
+          const data = await resp.json();
+          if (seq !== tzFetchSeq) return;
+          if (data && data.currentUtcOffset && typeof data.currentUtcOffset.seconds === 'number') {
+            applyTimezoneLabel(formatGmtOffsetSeconds(data.currentUtcOffset.seconds));
+          }
+        } catch (err) {
+          // Keep offline estimate cleanly
+        }
+      }
+
       function setCoords(lat, lng, panMap) {
         state.lat = Number(lat);
         state.lng = Number(lng);
@@ -1114,6 +1175,7 @@
         el('lngInput').value = state.lng.toFixed(6);
         if (leafletMarker) leafletMarker.setLatLng([state.lat, state.lng]);
         if (leafletMap && panMap) leafletMap.setView([state.lat, state.lng], state.mapZoom);
+        updateTimezoneForCoords(state.lat, state.lng);
         refreshMapSnapshot();
       }
 
@@ -1246,7 +1308,7 @@
           }
         }
 
-        // Priority 4: Raw decimal coordinates (e.g. "19.891217, 75.324091" or "19.8912 75.3241")
+        // Priority 4: Raw decimal coordinates (e.g. "40.782555, -73.965583" or "40.7826 -73.9656")
         if (lat === null) {
           const rawMatch = /^(-?\d{1,2}\.\d+)\s*°?\s*([NS])?\s*[,\s]+\s*(-?\d{1,3}\.\d+)\s*°?\s*([EW])?$/i.exec(txt);
           if (rawMatch) {
@@ -1391,7 +1453,7 @@
           fb.textContent = `Tap an address below (${suggestions.slice(0, 6).length} matches) to fill all details.`;
         } else {
           hideSearchResults();
-          fb.textContent = 'No matches found. Tip: Paste a full Google Maps link or lat, lng coordinates (e.g. 19.8912, 75.3241) directly above.';
+          fb.textContent = 'No matches found. Tip: Paste a full Google Maps link or lat, lng coordinates (e.g. 40.7826, -73.9656) directly above.';
         }
       }
 
