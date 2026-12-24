@@ -290,8 +290,8 @@
               <div>
                 <label for="mapStyle" class="block text-xs font-medium text-slate-300 mb-1">Map Thumbnail Style</label>
                 <select id="mapStyle" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-sky-400 cursor-pointer">
-                  <option value="voyager">Carto Voyager (Crisp)</option>
-                  <option value="osm">OpenStreetMap</option>
+                  <option value="osm">OpenStreetMap (No Key)</option>
+                  <option value="topo">Esri Topo (Clean)</option>
                   <option value="satellite">Satellite HD</option>
                   <option value="street">Esri Street</option>
                 </select>
@@ -483,7 +483,7 @@
         bannerOpacity: 76,
         showBadge: true,
         badgeText: 'GPS Map Camera',
-        mapStyle: 'voyager',
+        mapStyle: 'osm',
         mapZoom: 15,
         shortAddress: 'Central Park, New York, NY, USA',
         fullAddress: 'Central Park, Manhattan, New York, NY 10024, United States',
@@ -696,8 +696,8 @@
       }
 
       function getTileUrl(style, z, x, y) {
-        if (style === 'voyager') {
-          return `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`;
+        if (style === 'topo') {
+          return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`;
         }
         if (style === 'osm') {
           return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
@@ -1087,10 +1087,10 @@
         if (!leafletMap || typeof L === 'undefined') return;
         if (leafletTileLayer) leafletMap.removeLayer(leafletTileLayer);
         const configs = {
-          voyager: {
-            url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-            attribution: '&copy; OpenStreetMap &copy; CARTO',
-            maxZoom: 19
+          topo: {
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 18
           },
           osm: {
             url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -1108,7 +1108,7 @@
             maxZoom: 18
           }
         };
-        const cfg = configs[state.mapStyle] || configs.voyager;
+        const cfg = configs[state.mapStyle] || configs.osm;
         leafletTileLayer = L.tileLayer(cfg.url, {
           attribution: cfg.attribution,
           maxZoom: cfg.maxZoom
